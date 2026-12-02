@@ -1094,6 +1094,11 @@
     #scheduleEditorList .schedule-row.schedule-kind-milestone [data-task-field="kind"],
     #scheduleEditorList .schedule-row.schedule-kind-revision [data-task-field="kind"] { color:#604c35!important; }
     #scheduleEditorList .schedule-row.schedule-row-past { opacity:.68; filter:saturate(.72); }
+    /* Keep the material picker above adjacent schedule rows instead of clipping it. */
+    #scheduleEditorList .schedule-row:has(.task-material-picker[open]) { z-index: 500; overflow: visible; }
+    #scheduleEditorList .task-material-picker[open] { z-index: 510; }
+    #scheduleEditorList .task-material-picker[open] .task-material-menu { z-index: 520; }
+    #scheduleEditorList:has(.task-material-picker[open]), #scheduleEditorPanel:has(.task-material-picker[open]) { overflow: visible; }
   </style>
 </head>
 <body class="access-locked">
