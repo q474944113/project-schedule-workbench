@@ -1798,10 +1798,11 @@
     const SUPABASE_URL="https://ldwwlqqxycempshfbphl.supabase.co";
     const SUPABASE_KEY="sb_publishable__oLtPp1Y9qTYsEDbm3snAg_uq-WLGsQ";
     const CLOUD_STATE_ID="main";
-    const CLOUD_SAVE_DELAY=700;
+    const CLOUD_SAVE_DELAY=1200;
     const CLIENT_ID=sessionStorage.getItem("project-workbench-client-id")||(crypto.randomUUID?.()||`client-${Date.now()}-${Math.random().toString(16).slice(2)}`);
     sessionStorage.setItem("project-workbench-client-id",CLIENT_ID);
     let cloudClient=null,cloudChannel=null,cloudReady=false,cloudApplying=false,cloudSaveTimer=0,lastCloudVersion=0,lastIssuedVersion=0;
+    let workflowSnapshotCache=new Map();
     let cloudSnapshots=[],cloudHistoryLoading=false,cloudHistoryExpanded=false;
     function normalizeTask(task,index,prefix="saved"){
       const isRevision=task.type==="revision"||task.note==="修改",actualEnd=task.actualEnd||"",legacyDirection=Math.max(0,Number(task.direction)||0),legacyMaterialId=String(task.materialId||(task.project==="s3g"&&legacyDirection?`material-s3g-direction-${legacyDirection}`:"")).trim(),rawMaterialIds=Array.isArray(task.materialIds)?task.materialIds:(legacyMaterialId?[legacyMaterialId]:[]),materialIds=[...new Set(rawMaterialIds.map(value=>String(value||"").trim()).filter(Boolean))],{direction,weekdaysOnly:ignoredWeekdaysOnly,materialId:ignoredMaterialId,materialIds:ignoredMaterialIds,...base}=task;
@@ -1926,6 +1927,15 @@
       return materialList;
     }
     let materials=ensureTaskLinkedMaterials(loadMaterials(projects,tasks),projects,tasks);
+    let projectIndex=new Map(),materialIndex=new Map(),tasksByProject=new Map(),materialsByProject=new Map();
+    function rebuildDataIndexes(){
+      projectIndex=new Map(projects.map(project=>[project.id,project]));
+      materialIndex=new Map(materials.map(material=>[material.id,material]));
+      tasksByProject=new Map();materialsByProject=new Map();
+      tasks.forEach(task=>{if(!tasksByProject.has(task.project))tasksByProject.set(task.project,[]);tasksByProject.get(task.project).push(task)});
+      materials.forEach(material=>{if(!materialsByProject.has(material.project))materialsByProject.set(material.project,[]);materialsByProject.get(material.project).push(material)});
+    }
+    rebuildDataIndexes();
     function currentPersonOptions(field){return normalizePersonList([...projects.map(item=>item[field]),...materials.map(item=>item[field])])}
     try{localStorage.setItem(SCHEDULE_STORAGE_KEY,JSON.stringify(tasks));localStorage.setItem(PROJECTS_STORAGE_KEY,JSON.stringify(projects));localStorage.setItem(MATERIALS_STORAGE_KEY,JSON.stringify(materials));localStorage.setItem(DEMAND_POOLS_STORAGE_KEY,JSON.stringify(demandPools))}catch(_){}
     const typeNames={milestone:"提交节点",production:"制作任务",supervision:"监修节点",acceptance:"验收节点",packaging:"打包节点",revision:"修改任务"},taskStatusNames={not_started:"未开始",in_progress:"进行中",waiting:"待确认",completed:"已完成"},weekdays=["日","一","二","三","四","五","六"];
@@ -2100,7 +2110,7 @@
     const CALENDAR_DISPLAY_KEY="project-workbench-calendar-display-v1",SCHEDULE_HISTORY_VISIBILITY_KEY="project-workbench-show-past-schedule-v1";
     let calendarLandscapeMode=localStorage.getItem(CALENDAR_DISPLAY_KEY)==="compact"?"compact":"detailed";
     let showPastScheduleTasks=localStorage.getItem(SCHEDULE_HISTORY_VISIBILITY_KEY)==="true";
-    let currentYear=now.getFullYear(),currentMonth=now.getMonth(),currentView="overview",focusedProjectId="",projectFilter="all",projectStatusFilter="all",projectPriorityFilter="all",typeFilter="all",searchFilter="",showArchived=false,scheduleMaterialFocusId="",memoEditingId="",draggedTaskId="",dragCopy=false,dragDayOffset=0;
+    let currentYear=now.getFullYear(),currentMonth=now.getMonth(),currentView="overview",focusedProjectId="",projectFilter="all",projectStatusFilter="all",projectPriorityFilter="all",typeFilter="all",searchFilter="",searchTimer=0,showArchived=false,scheduleMaterialFocusId="",memoEditingId="",draggedTaskId="",dragCopy=false,dragDayOffset=0;
     const el=id=>document.getElementById(id);
     const canEdit=()=>window.WORKBENCH_ACCESS_ROLE==="admin";
     const calendarAutoCompact=()=>window.innerWidth/window.innerHeight<=1.5;
@@ -2243,7 +2253,7 @@
       return projectSearchMatches(project)||tasks.some(task=>task.project===project.id&&`${task.name} ${task.note||""}`.toLowerCase().includes(token))||materials.some(item=>item.project===project.id&&`${item.name} ${item.owner} ${item.contact} ${item.risk}`.toLowerCase().includes(token));
     }
     function scheduledProjectStatus(project){
-      const projectTasks=tasks.filter(task=>task.project===project?.id);
+      const projectTasks=tasksByProject.get(project?.id)||[];
       if(!projectTasks.length)return"planning";
       const firstStart=projectTasks.reduce((value,task)=>task.start<value?task.start:value,projectTasks[0].start);
       const lastEnd=projectTasks.reduce((value,task)=>task.end>value?task.end:value,projectTasks[0].end);
@@ -2277,7 +2287,7 @@
     }
     const formatDate=s=>{const d=parse(s);return`${d.getMonth()+1} 月 ${d.getDate()} 日`};
     const rangeText=t=>!t.end||t.start===t.end?formatDate(t.start):`${formatDate(t.start)}—${formatDate(t.end)}`;
-    const projectById=id=>projects.find(project=>project.id===id);
+    const projectById=id=>projectIndex.get(id);
     const setActiveViewTab=view=>document.querySelectorAll("[data-view]").forEach(tab=>tab.classList.toggle("active",tab.dataset.view===view));
     function activateView(view){
       if(!canEdit()&&view==="manage")view="calendar";
@@ -2312,8 +2322,8 @@
     const projectColor=id=>validProjectColor(projectById(id)?.color);
     const projectStatusNames={planning:"筹备中",active:"进行中",paused:"已暂停",completed:"已完成"};
     const projectPriorityNames={high:"高",medium:"中",low:"低"};
-    const materialById=id=>materials.find(item=>item.id===id);
-    const taskMaterialIds=task=>[...new Set((Array.isArray(task?.materialIds)?task.materialIds:(task?.materialId?[task.materialId]:[])).filter(id=>materials.some(item=>item.id===id&&item.project===task.project)))];
+    const materialById=id=>materialIndex.get(id);
+    const taskMaterialIds=task=>[...new Set((Array.isArray(task?.materialIds)?task.materialIds:(task?.materialId?[task.materialId]:[])).filter(id=>materialIndex.get(id)?.project===task.project))];
     const projectLabel=t=>{const names=taskMaterialIds(t).map(id=>materialById(id)?.name).filter(Boolean);return names.length?`${projectName(t.project)}·${names.join("、")}`:projectName(t.project)};
     const calendarTaskLabel=t=>`${projectLabel(t)} · ${t.note} · ${t.name}`;
     const framedProjectLabel=t=>{const label=projectLabel(t);return label.startsWith("【")?label:`【${label}】`};
@@ -2324,7 +2334,7 @@
     const compareTasks=(a,b)=>a.start.localeCompare(b.start)||a.end.localeCompare(b.end)||projectLabel(a).localeCompare(projectLabel(b),"zh-CN")||a.name.localeCompare(b.name,"zh-CN");
     const visibleTasks=()=>tasks.filter(visible).sort(compareTasks);
     function projectBounds(){
-      const list=tasks.filter(task=>projectMatchesFilters(projectById(task.project),false));
+      const list=[...tasksByProject.values()].flat().filter(task=>projectMatchesFilters(projectById(task.project),false));
       if(!list.length)return{start:TODAY,end:TODAY};
       return{start:list.reduce((min,t)=>t.start<min?t.start:min,list[0].start),end:list.reduce((max,t)=>t.end>max?t.end:max,list[0].end)};
     }
@@ -2378,12 +2388,12 @@
       try{localStorage.setItem(MATERIALS_STORAGE_KEY,JSON.stringify(materials))}catch(_){}
       scheduleCloudSave();
     }
-    const materialsForProject=projectId=>materials.filter(item=>item.project===projectId);
+    const materialsForProject=projectId=>materialsByProject.get(projectId)||[];
     const materialsForTask=task=>{const list=materialsForProject(task.project),ids=taskMaterialIds(task);return ids.length?list.filter(item=>ids.includes(item.id)):list};
     const taskAppliesToMaterial=(task,material)=>{const ids=taskMaterialIds(task);return task.project===material.project&&(!ids.length||ids.includes(material.id))};
     const materialStatusOverride=material=>Object.prototype.hasOwnProperty.call(materialStatusNames,material?.statusOverride)?material.statusOverride:"";
     function automaticMaterialStatus(material){
-      const list=tasks.filter(task=>taskAppliesToMaterial(task,material));
+      const list=(tasksByProject.get(material?.project)||[]).filter(task=>taskAppliesToMaterial(task,material));
       if(!list.length)return"not_started";
       const starts=list.map(task=>task.start).filter(Boolean).sort();
       if(!starts.length)return"not_started";
@@ -2403,8 +2413,10 @@
       return task?.type==="revision"||task?.note==="修改"?1:0;
     }
     function materialWorkflowSnapshot(material){
-      const list=tasks.filter(task=>taskAppliesToMaterial(task,material)).sort(compareTasks),texts=list.map(workflowTaskText),revisionTasks=list.filter(task=>task.type==="revision"||task.note==="修改"||/修改|反馈|二稿|终稿/.test(workflowTaskText(task))),submissionTasks=list.filter(task=>task.submit||/初稿.*提交|提交初稿|提交/.test(workflowTaskText(task))),packagingTasks=list.filter(task=>task.type==="packaging"||/打包|交付/.test(workflowTaskText(task))),revisionRounds=revisionTasks.map(workflowRevisionRound).filter(Boolean);
-      return{list,texts,revisionTasks,submissionTasks,packagingTasks,maxRevisionRound:revisionRounds.length?Math.max(...revisionRounds):0,latest:list[list.length-1]||null,latestEnd:list.reduce((max,task)=>task.end>max?task.end:max,"")};
+      const cached=workflowSnapshotCache.get(material?.id);if(cached)return cached;
+      const list=(tasksByProject.get(material?.project)||[]).filter(task=>taskAppliesToMaterial(task,material)).sort(compareTasks),texts=list.map(workflowTaskText),revisionTasks=list.filter(task=>task.type==="revision"||task.note==="修改"||/修改|反馈|二稿|终稿/.test(workflowTaskText(task))),submissionTasks=list.filter(task=>task.submit||/初稿.*提交|提交初稿|提交/.test(workflowTaskText(task))),packagingTasks=list.filter(task=>task.type==="packaging"||/打包|交付/.test(workflowTaskText(task))),revisionRounds=revisionTasks.map(workflowRevisionRound).filter(Boolean);
+      const snapshot={list,texts,revisionTasks,submissionTasks,packagingTasks,maxRevisionRound:revisionRounds.length?Math.max(...revisionRounds):0,latest:list[list.length-1]||null,latestEnd:list.reduce((max,task)=>task.end>max?task.end:max,"")};
+      workflowSnapshotCache.set(material?.id,snapshot);return snapshot;
     }
     function reconcileMaterialWorkflow(material){
       if(!material)return material;
@@ -2442,7 +2454,7 @@
       return{completed:normal,done:finished.length,total:projectTasks.length,percent:finished.length?Math.round(normal/finished.length*100):0,progressPercent:projectTasks.length?Math.round(finished.length/projectTasks.length*100):0,pending:projectTasks.length-finished.length};
     }
     function materialCurrentNode(material){
-      const list=tasks.filter(task=>taskAppliesToMaterial(task,material)).sort(compareTasks);
+      const list=(tasksByProject.get(material?.project)||[]).filter(task=>taskAppliesToMaterial(task,material)).sort(compareTasks);
       if(!list.length)return{task:null,state:"done",label:"暂无节点",detail:"尚未关联排期",extra:0};
       const incomplete=list.filter(task=>material.incompleteTaskIds.includes(task.id)&&!task.actualEnd);
       if(incomplete.length){
@@ -2647,9 +2659,11 @@
         updateTask(task,control.dataset.taskField,control.type==="checkbox"?control.checked:control.value);
         if(["project","materialIds","kind","statusOverride","start","end","actualEnd"].includes(control.dataset.taskField))renderScheduleEditors();
       }));
-      document.querySelectorAll('[data-task-field="name"],[data-task-field="note"]').forEach(control=>control.addEventListener("input",()=>{
-        const task=tasks.find(item=>item.id===control.closest(".schedule-row").dataset.taskId);if(task)updateTask(task,control.dataset.taskField,control.value);
-      }));
+      document.querySelectorAll('[data-task-field="name"],[data-task-field="note"]').forEach(control=>{
+        const commit=()=>{const task=tasks.find(item=>item.id===control.closest(".schedule-row").dataset.taskId);if(task)updateTask(task,control.dataset.taskField,control.value)};
+        control.addEventListener("input",()=>{clearTimeout(control._taskUpdateTimer);control._taskUpdateTimer=setTimeout(commit,300)});
+        control.addEventListener("change",()=>{clearTimeout(control._taskUpdateTimer);commit()});
+      });
       document.querySelectorAll(".task-material-picker input").forEach(input=>input.addEventListener("change",()=>{const row=input.closest(".schedule-row"),task=tasks.find(item=>item.id===row.dataset.taskId);if(!task)return;const picker=input.closest(".task-material-picker"),all=picker.querySelector(".task-material-all");if(input.classList.contains("task-material-all")&&input.checked)picker.querySelectorAll(".task-material-check").forEach(item=>item.checked=false);else all.checked=false;const ids=all.checked?[]:[...picker.querySelectorAll(".task-material-check:checked")].map(item=>item.value);updateTask(task,"materialIds",ids);const summary=taskMaterialSummary(task),node=picker.querySelector("summary");node.textContent=summary;node.title=summary}));
       document.querySelectorAll(".delete-schedule-task").forEach(button=>button.addEventListener("click",()=>{
         const row=button.closest(".schedule-row"),task=tasks.find(item=>item.id===row.dataset.taskId);if(!task)return;
@@ -3117,6 +3131,8 @@
       if(el("dragHelp")&&!editable)el("dragHelp").textContent="当前为普通查看权限：可查看日历与详情，不可拖动或编辑节点。";
     }
     function render(){
+      rebuildDataIndexes();
+      workflowSnapshotCache.clear();
       syncMaterialStatuses();
       let focused=projectById(focusedProjectId);
       if(focusedProjectId&&!focused){focusedProjectId="";projectFilter="all";focused=null}
@@ -3189,7 +3205,7 @@
     el("projectStatusFilter").addEventListener("change",e=>{projectStatusFilter=e.target.value;render();showDetail(parse(TODAY))});
     el("projectPriorityFilter").addEventListener("change",e=>{projectPriorityFilter=e.target.value;render();showDetail(parse(TODAY))});
     el("typeFilter").addEventListener("change",e=>{typeFilter=e.target.value;render();showDetail(parse(TODAY))});
-    el("globalSearch").addEventListener("input",e=>{searchFilter=e.target.value.trim();render();showDetail(parse(TODAY))});
+    el("globalSearch").addEventListener("input",e=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{searchFilter=e.target.value.trim();render();showDetail(parse(TODAY))},180)});
     el("showArchived").addEventListener("change",e=>{showArchived=e.target.checked;render();showDetail(parse(TODAY))});
     el("showPastScheduleTasks").addEventListener("change",e=>{showPastScheduleTasks=e.target.checked;localStorage.setItem(SCHEDULE_HISTORY_VISIBILITY_KEY,String(showPastScheduleTasks));renderScheduleEditors()});
     el("refreshCloudHistory").addEventListener("click",loadCloudHistory);

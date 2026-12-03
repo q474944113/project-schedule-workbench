@@ -58,28 +58,45 @@ const overdueTasks = tasks
 const followUps = materials.filter((material) => material.followUpType && material.followUpType !== "none" && material.followUpDate === today);
 
 const lines = [`📌 项目排期提醒｜${today}`, `━━━━━━━━━━━━`];
+const projectTitle = (project, fallback) => {
+  const name = project?.name || fallback;
+  return name.startsWith("【") ? name : `【${name}】`;
+};
 const addTaskLines = (title, list) => {
   if (!list.length) return;
   const icon = title.includes("逾期") ? "🚨" : "📅";
   lines.push(``, `${icon} ${title}｜共 ${list.length} 项`);
-  for (const [index, task] of list.entries()) {
-    const project = projects.get(task.project);
-    const suffix = task.end < today ? ` · 逾期 ${dateDiff(task.end, today)} 天` : "";
-    const materialNames = taskMaterials(task, materials);
-    lines.push(`${index + 1}. ${project?.name || task.project}`);
-    lines.push(`   ${index + 1}.1 素材：${materialNames}`);
-    lines.push(`   ${index + 1}.2 节点：${task.name}${suffix}`);
+  const grouped = new Map();
+  for (const task of list) {
+    const key = task.project || "unknown";
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(task);
+  }
+  for (const [projectId, projectTasks] of grouped) {
+    const project = projects.get(projectId);
+    lines.push(``, `**${projectTitle(project, projectId)}**`);
+    for (const task of projectTasks) {
+      const suffix = task.end < today ? ` · 逾期 ${dateDiff(task.end, today)} 天` : "";
+      lines.push(`- ${taskMaterials(task, materials)}｜${task.name}${suffix}`);
+    }
   }
 };
 addTaskLines("今日节点", todayTasks);
 addTaskLines("重点逾期节点", overdueTasks);
 if (followUps.length) {
   lines.push("", `🔔 今日待跟进｜共 ${followUps.length} 项`);
-  for (const [index, material] of followUps.entries()) {
-    const project = projects.get(material.project);
-    lines.push(`${index + 1}. ${project?.name || material.project}`);
-    lines.push(`   ${index + 1}.1 素材：${material.name}`);
-    lines.push(`   ${index + 1}.2 跟进：${material.followUpNote || "请及时跟进"}`);
+  const grouped = new Map();
+  for (const material of followUps) {
+    const key = material.project || "unknown";
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(material);
+  }
+  for (const [projectId, projectMaterials] of grouped) {
+    const project = projects.get(projectId);
+    lines.push(``, `**${projectTitle(project, projectId)}**`);
+    for (const material of projectMaterials) {
+      lines.push(`- ${material.name}｜${material.followUpNote || "请及时跟进"}`);
+    }
   }
 }
 if (!todayTasks.length && !overdueTasks.length && !followUps.length) lines.push("", "✅ 今日暂无到期或待跟进事项。");
@@ -99,8 +116,8 @@ const sendText = async (text) => {
     headers: { ...jsonHeaders, Authorization: `Bearer ${token.tenant_access_token}` },
     body: JSON.stringify({
       receive_id: process.env.FEISHU_OPEN_ID,
-      msg_type: "text",
-      content: JSON.stringify({ text }),
+      msg_type: "post",
+      content: JSON.stringify({ zh_cn: { title: `项目排期提醒｜${today}`, content: [[{ tag: "md", text }]] } }),
     }),
   });
   const messageBody = await messageResponse.text();
