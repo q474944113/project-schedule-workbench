@@ -2327,7 +2327,12 @@
     }
     function scheduledProjectStatus(project){
       const projectTasks=tasksByProject.get(project?.id)||[];
+      const projectMaterials=materialsForProject(project?.id);
+      const hasCompletionNode=projectTasks.some(task=>Boolean(task.submit)||task.type==="acceptance"||taskKind(task)==="acceptance");
+      // 子素材全部完成时，项目状态应同步完成；否则未来排期日期会把项目错误显示为进行中。
+      if(hasCompletionNode&&projectMaterials.length&&projectMaterials.every(material=>effectiveMaterialStatus(material)==="completed"))return"completed";
       if(!projectTasks.length)return"planning";
+      if(hasCompletionNode&&projectTasks.every(task=>taskEffectiveStatus(task)==="completed"))return"completed";
       const firstStart=projectTasks.reduce((value,task)=>task.start<value?task.start:value,projectTasks[0].start);
       const lastEnd=projectTasks.reduce((value,task)=>task.end>value?task.end:value,projectTasks[0].end);
       if(firstStart>TODAY)return"planning";
