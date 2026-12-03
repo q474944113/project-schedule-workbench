@@ -505,6 +505,44 @@
     .duration-bar.packaging { background: var(--packaging); }
     .duration-bar.delayed { background: #d64545; }
     .duration-value { font-weight: 700; text-align: right; white-space: nowrap; }
+    .people-panel { padding:18px; }
+    .people-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:14px; padding:12px 14px; border:1px solid var(--line); border-radius:14px; background:#f8f3e6; }
+    .people-toolbar label { display:flex; align-items:center; gap:7px; color:var(--muted); font-size:12px; font-weight:700; }
+    .people-toolbar select { min-width:180px; }
+    .people-help { color:var(--muted); font-size:11px; }
+    .people-stats { display:grid; grid-template-columns:repeat(5,minmax(130px,1fr)); gap:10px; margin-bottom:16px; }
+    .people-stat { padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:#fffdf7; }
+    .people-stat-label { color:var(--muted); font-size:11px; }
+    .people-stat-value { margin-top:3px; color:#725d42; font-size:21px; font-weight:800; }
+    .people-visual { display:grid; grid-template-columns:minmax(180px,240px) minmax(0,1fr); gap:18px; align-items:center; margin-bottom:16px; padding:14px; border:1px solid var(--line); border-radius:14px; background:#fffdf7; }
+    .people-pie { width:min(220px,100%); aspect-ratio:1; margin:auto; border-radius:50%; background:#eee7d8; box-shadow:inset 0 0 0 20px #fffdf7,0 3px 0 rgba(126,104,73,.08); position:relative; }
+    .people-pie::after { content:"负责人\A工作量"; position:absolute; inset:31%; display:grid; place-items:center; border-radius:50%; background:#fffdf7; color:#725d42; font-size:12px; font-weight:800; line-height:1.35; text-align:center; white-space:pre; }
+    .people-legend { display:grid; grid-template-columns:repeat(2,minmax(130px,1fr)); gap:7px; }
+    .people-legend button { display:flex; align-items:center; gap:7px; min-width:0; padding:7px 9px; border:1px solid var(--line); border-radius:10px; background:#fffaf0; color:#725d42; box-shadow:none; text-align:left; }
+    .people-legend button:hover { background:#f8f3e6; transform:none; }
+    .people-legend-dot { width:10px; height:10px; flex:0 0 auto; border-radius:50%; }
+    .people-legend-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; }
+    .people-legend-value { margin-left:auto; color:var(--muted); font-size:11px; white-space:nowrap; }
+    .people-list { display:grid; gap:10px; }
+    .people-card { border:1px solid rgba(159,146,125,.48); border-radius:14px; background:#fffdf7; overflow:hidden; }
+    .people-card > summary { display:grid; grid-template-columns:minmax(110px,1.1fr) minmax(160px,2fr) auto; gap:12px; align-items:center; padding:12px 14px; cursor:pointer; list-style:none; }
+    .people-card > summary::-webkit-details-marker { display:none; }
+    .people-card > summary::before { content:"+"; display:grid; place-items:center; width:22px; height:22px; grid-column:1; grid-row:1; border-radius:50%; background:var(--island-primary); color:#fff; font-weight:800; }
+    .people-card[open] > summary::before { content:"−"; }
+    .people-card-name { grid-column:1; grid-row:1; padding-left:30px; color:#725d42; font-weight:800; }
+    .people-card-meta { grid-column:2; grid-row:1; color:var(--muted); font-size:11px; }
+    .people-card-value { grid-column:3; grid-row:1; color:#725d42; font-weight:800; white-space:nowrap; }
+    .people-bar { height:9px; margin:0 14px 11px; border-radius:99px; background:#eee7d8; overflow:hidden; }
+    .people-bar > span { display:block; height:100%; min-width:4px; border-radius:inherit; background:linear-gradient(90deg,#19b9aa,#78c96f); }
+    .people-card-body { display:grid; gap:9px; padding:0 14px 14px; }
+    .people-project-row { display:grid; grid-template-columns:minmax(130px,1fr) auto minmax(110px,1.4fr); gap:10px; align-items:center; padding:8px 10px; border-radius:10px; background:#f8f3e6; }
+    .people-project-row strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .people-project-metrics { color:var(--muted); font-size:11px; }
+    .people-materials { color:#8a7965; font-size:11px; line-height:1.5; }
+    .people-category-chips { display:flex; flex-wrap:wrap; gap:5px; }
+    .people-category-chip { padding:3px 7px; border-radius:999px; background:#e6f9f6; color:#42766f; font-size:10px; font-weight:700; }
+    .people-risk { color:#b55252; font-weight:700; }
+    @media (max-width:760px) { .people-stats { grid-template-columns:repeat(2,minmax(130px,1fr)); } .people-visual { grid-template-columns:1fr; } .people-pie { width:180px; } .people-legend { grid-template-columns:1fr; } .people-card > summary { grid-template-columns:minmax(0,1fr) auto; } .people-card-meta { grid-column:1 / -1; grid-row:2; } .people-card-value { grid-column:2; grid-row:1; } .people-project-row { grid-template-columns:1fr auto; } .people-materials { grid-column:1 / -1; } }
     [hidden] { display: none !important; }
     @media (max-width: 1500px) { .project-board { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
     @media (max-width: 1050px) { .project-board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -1136,6 +1174,7 @@
           <button type="button" data-view="kanban">素材看板</button>
           <button type="button" data-view="gantt">甘特图</button>
           <button type="button" data-view="duration">耗时统计</button>
+          <button type="button" data-view="people">负责人看板</button>
           <button type="button" data-view="manage">项目管理</button>
           <button type="button" data-view="weekly">周报</button>
         </div>
@@ -1241,6 +1280,30 @@
           </div>
           <div class="duration-help">按当前项目和节点类型统计实际工作日天数；同一工作日有多个节点只计 1 天，实际完成日期优先，周末和法定节假日不计入。</div>
           <div id="durationChart" class="duration-chart" aria-live="polite"></div>
+        </div>
+        <div id="peoplePanel" class="people-panel" hidden>
+          <div class="people-toolbar">
+            <label>统计口径
+              <select id="peopleDimension" aria-label="负责人统计口径">
+                <option value="materialOwner" selected>子素材负责人</option>
+                <option value="projectOwner">项目负责人</option>
+                <option value="clientContact">客户对接人</option>
+              </select>
+            </label>
+            <span class="people-help">默认按子素材负责人统计；同一子素材有多人时，每位负责人各计入 1 份。</span>
+          </div>
+          <div class="people-stats" aria-label="负责人工作量概览">
+            <div class="people-stat"><div class="people-stat-label">负责人</div><div id="peopleTotalPeople" class="people-stat-value">—</div></div>
+            <div class="people-stat"><div class="people-stat-label">涉及项目</div><div id="peopleTotalProjects" class="people-stat-value">—</div></div>
+            <div class="people-stat"><div class="people-stat-label">素材总量（含版本）</div><div id="peopleTotalMaterials" class="people-stat-value">—</div></div>
+            <div class="people-stat"><div class="people-stat-label">进行中</div><div id="peopleTotalActive" class="people-stat-value">—</div></div>
+            <div class="people-stat"><div class="people-stat-label">逾期／风险</div><div id="peopleTotalRisks" class="people-stat-value">—</div></div>
+          </div>
+          <div class="people-visual">
+            <div id="peoplePie" class="people-pie" role="img" aria-label="负责人工作量占比"></div>
+            <div id="peopleLegend" class="people-legend" aria-label="负责人工作量图例"></div>
+          </div>
+          <div id="peopleList" class="people-list" aria-live="polite"></div>
         </div>
         <div id="cloudHistoryPanel" class="cloud-history-panel" hidden>
           <div class="cloud-history-hero">
@@ -2120,7 +2183,7 @@
     const CALENDAR_DISPLAY_KEY="project-workbench-calendar-display-v1",SCHEDULE_HISTORY_VISIBILITY_KEY="project-workbench-show-past-schedule-v1";
     let calendarLandscapeMode=localStorage.getItem(CALENDAR_DISPLAY_KEY)==="compact"?"compact":"detailed";
     let showPastScheduleTasks=localStorage.getItem(SCHEDULE_HISTORY_VISIBILITY_KEY)==="true";
-    let currentYear=now.getFullYear(),currentMonth=now.getMonth(),currentView="overview",focusedProjectId="",projectFilter="all",projectStatusFilter="all",projectPriorityFilter="all",typeFilter="all",searchFilter="",searchTimer=0,showArchived=false,scheduleMaterialFocusId="",memoEditingId="",draggedTaskId="",dragCopy=false,dragDayOffset=0;
+    let currentYear=now.getFullYear(),currentMonth=now.getMonth(),currentView="overview",focusedProjectId="",projectFilter="all",projectStatusFilter="all",projectPriorityFilter="all",typeFilter="all",searchFilter="",searchTimer=0,showArchived=false,scheduleMaterialFocusId="",memoEditingId="",draggedTaskId="",dragCopy=false,dragDayOffset=0,peopleDimension="materialOwner";
     const el=id=>document.getElementById(id);
     const canEdit=()=>window.WORKBENCH_ACCESS_ROLE==="admin";
     const calendarAutoCompact=()=>window.innerWidth/window.innerHeight<=1.5;
@@ -3114,6 +3177,17 @@
         return `<div class="duration-row"><div class="duration-name"><strong>${escapeHtml(framedProjectLabel(task))}${escapeHtml(task.name)}</strong><div class="duration-range">${rangeText(task)} · ${typeNames[kind]} · ${delayText(task)}</div></div><div class="duration-track" role="img" aria-label="${escapeHtml(projectLabel(task))} ${escapeHtml(task.name)}，${task.duration} 天，${delayText(task)}"><div class="duration-bar ${kind} ${delay?"delayed":""}" style="width:${percent}%;${!delay&&kind==="production"?`background:${projectColor(task.project)}`:""}"></div></div><div class="duration-value">${task.duration} 天</div></div>`;
       }).join(""):'<div class="schedule-empty">当前筛选下没有可统计的排期节点。</div>';
     }
+    function renderPeopleDashboard(){
+      const dimension=peopleDimension,list=materials.filter(material=>{const project=projectById(material.project);if(!project||!projectMatchesFilters(project,false))return false;const token=searchFilter.toLowerCase(),haystack=`${project.name} ${material.name} ${material.owner} ${material.contact} ${project.owner} ${project.contact}`.toLowerCase();return !token||haystack.includes(token)}),people=new Map();
+      const peopleFor=(material,project)=>dimension==="projectOwner"?personSelectionList(project.owner):dimension==="clientContact"?personSelectionList(project.contact):personSelectionList(material.owner||project.owner||"");
+      list.forEach(material=>{const project=projectById(material.project),owners=peopleFor(material,project),progress=materialOverallProgress(material),status=effectiveMaterialStatus(material),tasksForMaterial=tasks.filter(task=>taskAppliesToMaterial(task,material)),overdue=tasksForMaterial.filter(task=>delayDays(task)>0).length,risk=Boolean(overdue||material.incompleteTaskIds.length||!isNoRisk(material.risk)),units=materialVersionCount(material);
+        (owners.length?owners:["未分配"]).forEach(owner=>{if(!people.has(owner))people.set(owner,{projects:new Set(),materials:0,units:0,active:0,completed:0,overdue:0,risks:0,categories:{},projectRows:new Map()});const item=people.get(owner);item.projects.add(project.id);item.materials+=1;item.units+=units;item.active+=status==="completed"?0:units;item.completed+=status==="completed"?units:0;item.overdue+=overdue?units:0;item.risks+=risk?units:0;item.categories[material.assetType]=(item.categories[material.assetType]||0)+units;if(!item.projectRows.has(project.id))item.projectRows.set(project.id,{project,materials:[],units:0,active:0,completed:0,risks:0,categories:{}});const row=item.projectRows.get(project.id);row.materials.push(material);row.units+=units;row.active+=status==="completed"?0:units;row.completed+=status==="completed"?units:0;row.risks+=risk?units:0;row.categories[material.assetType]=(row.categories[material.assetType]||0)+units})});
+      const entries=[...people.entries()].sort((a,b)=>b[1].units-a[1].units||a[0].localeCompare(b[0],"zh-CN")),max=Math.max(1,...entries.map(([,item])=>item.units)),totalProjects=new Set(entries.flatMap(([,item])=>[...item.projects])).size,totalMaterials=entries.reduce((sum,[,item])=>sum+item.units,0),totalActive=entries.reduce((sum,[,item])=>sum+item.active,0),totalRisks=entries.reduce((sum,[,item])=>sum+item.risks,0);
+      el("peopleDimension").value=dimension;el("peopleTotalPeople").textContent=entries.length;el("peopleTotalProjects").textContent=totalProjects;el("peopleTotalMaterials").textContent=totalMaterials;el("peopleTotalActive").textContent=totalActive;el("peopleTotalRisks").textContent=totalRisks;
+      const colors=["#19b9aa","#6fba2c","#f0a53a","#8b7bd8","#e06b8a","#5c9bd5","#d08b45","#7ab7a7"],totalUnits=Math.max(1,totalMaterials);let cursor=0;const slices=entries.map(([,item],index)=>{const start=cursor;cursor+=item.units/totalUnits*100;return`${colors[index%colors.length]} ${start}% ${cursor}%`}).join(", ");el("peoplePie").style.background=entries.length?`conic-gradient(${slices})`:"#eee7d8";el("peoplePie").setAttribute("aria-label",entries.length?`负责人工作量占比，共 ${entries.length} 人`:"暂无负责人数据");el("peopleLegend").innerHTML=entries.map(([owner,item],index)=>`<button type="button" data-people-owner="${escapeHtml(owner)}"><span class="people-legend-dot" style="background:${colors[index%colors.length]}"></span><span class="people-legend-name">${escapeHtml(owner)}</span><span class="people-legend-value">${item.units} 份</span></button>`).join("")||'<span class="people-help">暂无可统计负责人</span>';
+      el("peopleList").innerHTML=entries.length?entries.map(([owner,item])=>{const categories=Object.entries(item.categories).filter(([,count])=>count>0).map(([key,count])=>`<span class="people-category-chip">${escapeHtml(materialAssetTypeNames[key]||key)}：${count}条</span>`).join("")||'<span class="people-category-chip">暂无分类</span>';const projects=[...item.projectRows.values()].sort((a,b)=>b.units-a.units||a.project.name.localeCompare(b.project.name,"zh-CN")).map(row=>{const rowCategories=Object.entries(row.categories).filter(([,count])=>count>0).map(([key,count])=>`${materialAssetTypeNames[key]||key}：${count}条`).join("、");return`<div class="people-project-row"><strong title="${escapeHtml(row.project.name)}">${escapeHtml(row.project.name)}</strong><span class="people-project-metrics">${row.units} 份 · ${rowCategories||"暂无分类"} · 进行中 ${row.active} · 完成 ${row.completed}${row.risks?` · <span class="people-risk">风险 ${row.risks}</span>`:""}</span><span class="people-materials">${row.materials.map(material=>escapeHtml(material.name)).join("、")}</span></div>`}).join("");return`<details class="people-card" data-people-owner="${escapeHtml(owner)}"><summary><span class="people-card-name">${escapeHtml(owner)}</span><span class="people-card-meta">${item.projects.size} 个项目 · ${item.materials} 条子素材 · 进行中 ${item.active} · 已完成 ${item.completed}${item.overdue?` · 逾期 ${item.overdue}`:""}</span><span class="people-card-value">${item.units} 份素材</span></summary><div class="people-bar"><span style="width:${Math.max(3,item.units/max*100)}%"></span></div><div class="people-card-body"><div class="people-category-chips">${categories}</div>${projects}</div></details>`}).join(""):'<div class="empty-state">当前筛选下没有负责人数据。</div>';
+      document.querySelectorAll("[data-people-owner]").forEach(button=>button.addEventListener("click",event=>{if(button.classList.contains("people-card"))return;event.preventDefault();const owner=button.dataset.peopleOwner,card=document.querySelector(`.people-card[data-people-owner="${CSS.escape(owner)}"]`);if(card){card.open=true;card.scrollIntoView({behavior:"smooth",block:"center"})}}));
+    }
     let kanbanInstance=null;
     function renderKanban(){
       const container=el("kanbanBoard");container.innerHTML="";kanbanInstance=null;
@@ -3168,12 +3242,13 @@
         el("projectWorkspaceTitle").textContent=focused.name;
         const focusedMaterials=materialsForProject(focused.id),focusedUnits=materialUnitCount(focusedMaterials);el("projectWorkspaceMeta").textContent="负责人："+(focused.owner||"未填写")+(focused.contact?" · 客户对接人："+focused.contact:"")+(channelSelectionList(focused.channels).length?" · 投放渠道："+channelSelectionList(focused.channels).join("、"):"")+" · "+tasks.filter(task=>task.project===focused.id).length+" 个节点 · "+focusedUnits+" 份素材"+(focusedUnits!==focusedMaterials.length?"（"+focusedMaterials.length+" 条子素材）":"");
       }
-      renderProjectControls();renderMaterialManager();updateSummary();renderCalendar();renderGantt();renderDuration();if(currentView==="overview")renderOverview();if(currentView==="kanban")renderKanban();
+      renderProjectControls();renderMaterialManager();updateSummary();renderCalendar();renderGantt();renderDuration();if(currentView==="people")renderPeopleDashboard();if(currentView==="overview")renderOverview();if(currentView==="kanban")renderKanban();
       el("overviewPanel").hidden=currentView!=="overview";
       el("calendarPanel").hidden=currentView!=="calendar";
       el("kanbanPanel").hidden=currentView!=="kanban";
       el("ganttPanel").hidden=currentView!=="gantt";
       el("durationPanel").hidden=currentView!=="duration";
+      el("peoplePanel").hidden=currentView!=="people";
       el("cloudHistoryPanel").hidden=currentView!=="cloud";
       el("scheduleEditorPanel").hidden=currentView!=="manage";
       el("weeklyPanel").hidden=currentView!=="weekly";
@@ -3182,11 +3257,12 @@
       el("dragHelp").hidden=currentView!=="calendar";
       el("detailDrawerToggle").hidden=currentView!=="calendar";
       if(currentView!=="calendar")setDetailDrawerOpen(false);
-      document.querySelector(".summary").hidden=["overview","weekly","cloud"].includes(currentView)||(currentView==="manage"&&!focused);
-      document.querySelector(".legend").hidden=["weekly","manage","overview","cloud","kanban"].includes(currentView);
+      document.querySelector(".summary").hidden=["overview","weekly","cloud","people"].includes(currentView)||(currentView==="manage"&&!focused);
+      document.querySelector(".legend").hidden=["weekly","manage","overview","cloud","kanban","people"].includes(currentView);
       el("workspace").classList.toggle("report-mode",currentView==="weekly");
       el("workspace").classList.toggle("manage-mode",currentView==="manage");
       el("workspace").classList.toggle("duration-mode",currentView==="duration");
+      el("workspace").classList.toggle("people-mode",currentView==="people");
       el("workspace").classList.toggle("overview-mode",currentView==="overview");
       el("workspace").classList.toggle("cloud-mode",currentView==="cloud");
       el("workspace").classList.toggle("kanban-mode",currentView==="kanban");
@@ -3201,6 +3277,7 @@
       if(currentView==="calendar")el("viewTitle").textContent=`${currentYear} 年 ${currentMonth+1} 月`;
       if(currentView==="gantt")el("viewTitle").textContent=`${currentYear} 年 ${currentMonth+1} 月`;
       if(currentView==="duration")el("viewTitle").textContent="节点计划耗时统计";
+      if(currentView==="people")el("viewTitle").textContent="负责人工作量看板";
       if(currentView==="cloud")el("viewTitle").textContent="云端版本历史";
       if(currentView==="manage"){el("viewTitle").textContent=focused?"排期节点编辑":"项目管理";if(focused)renderScheduleEditors()}
       if(currentView==="weekly"){el("viewTitle").textContent="每周项目进度汇报";generateWeeklyReport()}
@@ -3216,6 +3293,7 @@
     el("projectStatusFilter").addEventListener("change",e=>{projectStatusFilter=e.target.value;render();showDetail(parse(TODAY))});
     el("projectPriorityFilter").addEventListener("change",e=>{projectPriorityFilter=e.target.value;render();showDetail(parse(TODAY))});
     el("typeFilter").addEventListener("change",e=>{typeFilter=e.target.value;render();showDetail(parse(TODAY))});
+    el("peopleDimension").addEventListener("change",e=>{peopleDimension=e.target.value;renderPeopleDashboard()});
     el("globalSearch").addEventListener("input",e=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{searchFilter=e.target.value.trim();render();showDetail(parse(TODAY))},180)});
     el("showArchived").addEventListener("change",e=>{showArchived=e.target.checked;render();showDetail(parse(TODAY))});
     el("showPastScheduleTasks").addEventListener("change",e=>{showPastScheduleTasks=e.target.checked;localStorage.setItem(SCHEDULE_HISTORY_VISIBILITY_KEY,String(showPastScheduleTasks));renderScheduleEditors()});
