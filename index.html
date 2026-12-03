@@ -1094,11 +1094,6 @@
     #scheduleEditorList .schedule-row.schedule-kind-milestone [data-task-field="kind"],
     #scheduleEditorList .schedule-row.schedule-kind-revision [data-task-field="kind"] { color:#604c35!important; }
     #scheduleEditorList .schedule-row.schedule-row-past { opacity:.68; filter:saturate(.72); }
-    /* Keep the material picker above adjacent schedule rows instead of clipping it. */
-    #scheduleEditorList .schedule-row:has(.task-material-picker[open]) { z-index: 500; overflow: visible; }
-    #scheduleEditorList .task-material-picker[open] { z-index: 510; }
-    #scheduleEditorList .task-material-picker[open] .task-material-menu { z-index: 520; }
-    #scheduleEditorList:has(.task-material-picker[open]), #scheduleEditorPanel:has(.task-material-picker[open]) { overflow: visible; }
   </style>
 </head>
 <body class="access-locked">
@@ -2396,7 +2391,40 @@
       if(starts[0]>TODAY)return"not_started";
       return"production";
     }
-    function dynamicMaterialStatus(material){if(!material?.dynamicFollowUp)return"";if(material.workflowStage==="waiting_feedback")return"pending_feedback";if(material.workflowStage==="revision")return"revision";if(material.workflowStage==="delivered")return"completed";return""}
+    const workflowChineseNumbers={一:1,二:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10};
+    function workflowTaskText(task){return`${task?.name||""} ${task?.note||""}`.replace(/\s+/g,"").toLowerCase()}
+    function workflowRevisionRound(task){
+      const text=workflowTaskText(task),arabic=text.match(/第(\d+)轮|第(\d+)次|第(\d+)稿/),chinese=text.match(/第([一二三四五六七八九十])轮|第([一二三四五六七八九十])次|第([一二三四五六七八九十])稿/);
+      if(arabic)return Number(arabic[1]||arabic[2]||arabic[3])||1;
+      if(chinese)return workflowChineseNumbers[chinese[1]||chinese[2]||chinese[3]]||1;
+      if(/终稿|最终稿/.test(text))return 3;
+      if(/二稿|第二稿/.test(text))return 2;
+      if(/初稿|一稿/.test(text))return 1;
+      return task?.type==="revision"||task?.note==="修改"?1:0;
+    }
+    function materialWorkflowSnapshot(material){
+      const list=tasks.filter(task=>taskAppliesToMaterial(task,material)).sort(compareTasks),texts=list.map(workflowTaskText),revisionTasks=list.filter(task=>task.type==="revision"||task.note==="修改"||/修改|反馈|二稿|终稿/.test(workflowTaskText(task))),submissionTasks=list.filter(task=>task.submit||/初稿.*提交|提交初稿|提交/.test(workflowTaskText(task))),packagingTasks=list.filter(task=>task.type==="packaging"||/打包|交付/.test(workflowTaskText(task))),revisionRounds=revisionTasks.map(workflowRevisionRound).filter(Boolean);
+      return{list,texts,revisionTasks,submissionTasks,packagingTasks,maxRevisionRound:revisionRounds.length?Math.max(...revisionRounds):0,latest:list[list.length-1]||null,latestEnd:list.reduce((max,task)=>task.end>max?task.end:max,"")};
+    }
+    function reconcileMaterialWorkflow(material){
+      if(!material)return material;
+      const snapshot=materialWorkflowSnapshot(material),inferredRound=snapshot.maxRevisionRound;
+      // 修改轮数以实际存在的子节点为准；删除误生成节点后，旧的工作流缓存不会继续影响后续排期。
+      if(Number(material.workflowRound||0)!==inferredRound)material.workflowRound=inferredRound;
+      if(material.dynamicFollowUp&&material.workflowStage==="idle"&&snapshot.submissionTasks.some(task=>task.actualEnd||task.end<=TODAY))material.workflowStage="waiting_feedback";
+      if(material.dynamicFollowUp&&material.workflowStage==="revision"&&!snapshot.revisionTasks.length)material.workflowStage=snapshot.submissionTasks.length?"waiting_feedback":"idle";
+      if(material.dynamicFollowUp&&material.workflowStage==="packaging"&&!snapshot.packagingTasks.length)material.workflowStage=snapshot.submissionTasks.length?"waiting_feedback":"idle";
+      if(material.dynamicFollowUp&&material.workflowStage==="delivered"&&!snapshot.packagingTasks.length)material.workflowStage=snapshot.revisionTasks.length?"revision":snapshot.submissionTasks.length?"waiting_feedback":"idle";
+      return snapshot;
+    }
+    function dynamicMaterialStatus(material){
+      if(!material?.dynamicFollowUp)return"";
+      const snapshot=reconcileMaterialWorkflow(material),stage=material.workflowStage;
+      if(stage==="waiting_feedback"&&snapshot.submissionTasks.length)return"pending_feedback";
+      if(stage==="revision"&&snapshot.revisionTasks.length)return"revision";
+      if(stage==="delivered"&&snapshot.packagingTasks.length)return"completed";
+      return"";
+    }
     const effectiveMaterialStatus=material=>materialStatusOverride(material)||dynamicMaterialStatus(material)||automaticMaterialStatus(material);
     const syncMaterialStatuses=()=>materials.forEach(material=>{material.status=effectiveMaterialStatus(material)});
     function materialStatusSelectOptions(material){
@@ -2463,33 +2491,45 @@
     function materialFollowUpEditorMarkup(material){const active=material.followUpType!=="none"||material.followUpDate||material.followUpNote;return`<div class="material-followup-editor"><span class="material-followup-label">跟进提醒</span><select data-material-field="followUpType" aria-label="卡点类型">${Object.entries(materialFollowUpTypeNames).map(([value,label])=>`<option value="${value}" ${material.followUpType===value?"selected":""}>${label}</option>`).join("")}</select><input data-material-field="followUpDate" type="date" value="${escapeHtml(material.followUpDate)}" aria-label="下次跟进日期"><input data-material-field="followUpNote" class="material-followup-note" type="text" maxlength="160" value="${escapeHtml(material.followUpNote)}" placeholder="跟进备注，如已提交审核，等待平台反馈"><button type="button" class="material-followup-clear ghost-danger" ${active?"":"disabled"}>清除跟进</button></div>`}
     function materialWorkflowEditorMarkup(material){
       const enabled=material.dynamicFollowUp,stage=material.workflowStage||"idle",round=Math.max(0,Number(material.workflowRound)||0),allowed={first_submit:stage==="idle",feedback_received:stage==="waiting_feedback",revision_submit:stage==="revision",approved:stage==="waiting_feedback",delivered:["approved","packaging"].includes(stage)},history=normalizeMaterialWorkflowHistory(material.workflowHistory).slice(-5).reverse();
-      return`<div class="material-workflow"><div class="material-workflow-head"><label class="material-workflow-toggle"><input type="checkbox" class="material-workflow-toggle-input" ${enabled?"checked":""}>动态跟进模式</label><span class="material-workflow-stage">${escapeHtml(materialWorkflowStageNames[stage]||"待开始")}</span><span class="material-workflow-round">${round?`已修改 ${round} 轮`:"尚未进入修改"}</span><span class="material-workflow-help">提交后自动提醒；收到反馈时自动建立下一轮修改排期</span></div>${enabled?`<div class="material-workflow-actions">${Object.entries(materialWorkflowActionNames).map(([action,label])=>`<button type="button" class="material-workflow-action ${allowed[action]?"next":""}" data-workflow-action="${action}" ${allowed[action]?"":"disabled"}>${label}</button>`).join("")}</div><div class="material-workflow-history">${history.length?history.map(item=>`<span class="material-workflow-history-item">${escapeHtml(item.label)} · ${escapeHtml(formatDate(String(item.date).slice(0,10)))}</span>`).join(""):'<span class="project-manager-count">开启后，操作记录会保留在这里。</span>'}</div>`:""}</div>`;
+      return`<div class="material-workflow"><div class="material-workflow-head"><label class="material-workflow-toggle"><input type="checkbox" class="material-workflow-toggle-input" ${enabled?"checked":""}>动态跟进模式</label><span class="material-workflow-stage">${escapeHtml(materialWorkflowStageNames[stage]||"待开始")}</span><span class="material-workflow-round">${round?`已修改 ${round} 轮`:"尚未进入修改"}</span><span class="material-workflow-help">提交后自动提醒；生成前会检查现有子节点，按实际节点去重并顺延</span></div>${enabled?`<div class="material-workflow-actions">${Object.entries(materialWorkflowActionNames).map(([action,label])=>`<button type="button" class="material-workflow-action ${allowed[action]?"next":""}" data-workflow-action="${action}" ${allowed[action]?"":"disabled"}>${label}</button>`).join("")}</div><div class="material-workflow-history">${history.length?history.map(item=>`<span class="material-workflow-history-item">${escapeHtml(item.label)} · ${escapeHtml(formatDate(String(item.date).slice(0,10)))}</span>`).join(""):'<span class="project-manager-count">开启后，操作记录会保留在这里。</span>'}</div>`:""}</div>`;
     }
     function appendMaterialWorkflowHistory(material,action,label){const now=new Date().toISOString();material.workflowHistory=normalizeMaterialWorkflowHistory([...(material.workflowHistory||[]),{id:`workflow-${Date.now()}-${Math.random().toString(16).slice(2)}`,action,label:label||materialWorkflowActionNames[action]||action,date:now,round:material.workflowRound||0}]);material.workflowUpdatedAt=now;material.updatedAt=now}
     function autoEnableMaterialWorkflow(material){
       if(material.dynamicFollowUp||material.workflowAutoDisabled||material.workflowStage==="delivered"||material.statusOverride==="completed")return false;
-      const list=tasks.filter(task=>taskAppliesToMaterial(task,material)).sort(compareTasks);if(!list.length)return false;
-      const last=list[list.length-1],label=`${last.name||""} ${last.note||""}`;if(!/初稿|一稿/.test(label)||(!last.submit&&!/提交/.test(label))||(!last.actualEnd&&last.end>TODAY))return false;
+      const snapshot=materialWorkflowSnapshot(material),last=snapshot.latest;if(!last)return false;
+      const label=workflowTaskText(last);if(!/初稿|一稿/.test(label)||(!last.submit&&!/提交/.test(label))||(!last.actualEnd&&last.end>TODAY))return false;
+      material.workflowRound=Math.max(Number(material.workflowRound)||0,snapshot.maxRevisionRound);
       material.dynamicFollowUp=true;material.workflowStage="waiting_feedback";material.followUpType="client_feedback";material.followUpDate=addWorkingDays(TODAY,1);material.followUpNote="已根据初稿节点自动进入动态跟进，等待客户反馈";material.status="pending_feedback";appendMaterialWorkflowHistory(material,"auto_on","根据初稿节点自动开启动态跟进");return true;
     }
     function completeMaterialWorkflowTask(material,matcher){const candidates=tasks.filter(task=>taskAppliesToMaterial(task,material)&&!task.actualEnd&&matcher(task)).sort(compareTasks),task=candidates.reverse().find(item=>item.start<=TODAY)||candidates[candidates.length-1];if(!task)return false;task.actualEnd=TODAY;task.status="completed";task.statusOverride="";task.updatedAt=new Date().toISOString();return true}
     function createMaterialWorkflowTask(material,kind){
-      const start=workingDayOnOrAfter(TODAY),end=addWorkingDays(start,1),round=Math.max(1,Number(material.workflowRound)||1),isPackaging=kind==="packaging",name=isPackaging?"打包／交付":`第 ${round} 轮修改`;
-      const duplicate=tasks.find(task=>taskAppliesToMaterial(task,material)&&!task.actualEnd&&task.name===name);if(duplicate)return duplicate;
+      const snapshot=materialWorkflowSnapshot(material),isPackaging=kind==="packaging",existing=isPackaging?snapshot.packagingTasks:snapshot.revisionTasks;
+      const round=isPackaging?0:Math.max(1,snapshot.maxRevisionRound+1),keywords=isPackaging?/打包|交付|发布/:/修改|反馈|初稿|一稿|二稿|终稿/;
+      const duplicate=existing.find(task=>keywords.test(workflowTaskText(task))&&(!task.actualEnd||task.end>=TODAY));if(duplicate){if(!isPackaging)material.workflowRound=Math.max(Number(material.workflowRound)||0,workflowRevisionRound(duplicate));return duplicate}
+      const anchor=snapshot.latestEnd&&snapshot.latestEnd>TODAY?snapshot.latestEnd:TODAY,start=workingDayOnOrAfter(addWorkingDays(anchor,1)),end=addWorkingDays(start,1),name=isPackaging?"打包／交付":`第 ${round} 轮修改`;
       const task={id:`schedule-workflow-${Date.now()}-${Math.random().toString(16).slice(2)}`,project:material.project,materialIds:[material.id],materialId:material.id,name,start,end,type:isPackaging?"packaging":"revision",note:isPackaging?"打包":"修改",submit:false,status:"not_started",statusOverride:"",actualEnd:"",updatedAt:new Date().toISOString()};task.status=automaticTaskStatus(task);tasks.push(task);return task;
     }
     function advanceMaterialWorkflow(material,action){
       if(!material?.dynamicFollowUp)return;
+      const snapshot=reconcileMaterialWorkflow(material);
       const stage=material.workflowStage||"idle",allowed={first_submit:stage==="idle",feedback_received:stage==="waiting_feedback",revision_submit:stage==="revision",approved:stage==="waiting_feedback",delivered:["approved","packaging"].includes(stage)};if(!allowed[action])return;
       if(action==="first_submit"){completeMaterialWorkflowTask(material,task=>task.submit||/初稿.*提交|初稿/.test(`${task.name} ${task.note}`));material.workflowStage="waiting_feedback";material.followUpType="client_feedback";material.followUpDate=addWorkingDays(TODAY,1);material.followUpNote="初稿已提交，等待客户反馈"}
-      else if(action==="feedback_received"){material.workflowRound=Math.max(0,Number(material.workflowRound)||0)+1;material.workflowStage="revision";material.followUpType="none";material.followUpDate="";material.followUpNote="";createMaterialWorkflowTask(material,"revision")}
+      else if(action==="feedback_received"){material.workflowRound=Math.max(1,snapshot.maxRevisionRound+1);material.workflowStage="revision";material.followUpType="none";material.followUpDate="";material.followUpNote="";createMaterialWorkflowTask(material,"revision")}
       else if(action==="revision_submit"){completeMaterialWorkflowTask(material,task=>task.type==="revision"||task.note==="修改");material.workflowStage="waiting_feedback";material.followUpType="client_feedback";material.followUpDate=addWorkingDays(TODAY,1);material.followUpNote=`第 ${material.workflowRound} 轮修改已提交，等待客户反馈`}
       else if(action==="approved"){material.workflowStage="packaging";material.followUpType="other";material.followUpDate=addWorkingDays(TODAY,1);material.followUpNote="素材已通过，待打包／交付";createMaterialWorkflowTask(material,"packaging")}
       else if(action==="delivered"){completeMaterialWorkflowTask(material,task=>task.type==="packaging"||/打包|交付/.test(`${task.name} ${task.note}`));material.workflowStage="delivered";material.followUpType="none";material.followUpDate="";material.followUpNote="";material.status="completed";material.statusOverride="completed"}
       appendMaterialWorkflowHistory(material,action);saveScheduleTasks();saveMaterials();render();showDetail(parse(TODAY));
     }
     function renderMaterialManager(){
-      if(materials.reduce((changed,material)=>autoEnableMaterialWorkflow(material)||changed,false))saveMaterials();
+      let workflowChanged=false;
+      materials.forEach(material=>{
+        const before=`${material.dynamicFollowUp}|${material.workflowStage}|${material.workflowRound}`;
+        const autoEnabled=autoEnableMaterialWorkflow(material);
+        if(material.dynamicFollowUp)reconcileMaterialWorkflow(material);
+        const after=`${material.dynamicFollowUp}|${material.workflowStage}|${material.workflowRound}`;
+        workflowChanged=workflowChanged||autoEnabled||before!==after;
+      });
+      if(workflowChanged)saveMaterials();
       const focused=projectById(focusedProjectId),allManagerMaterials=focused?materialsForProject(focused.id):materials,managerMaterials=focused&&scheduleMaterialFocusId?allManagerMaterials.filter(material=>material.id===scheduleMaterialFocusId):allManagerMaterials;
       const select=el("newMaterialProject"),selected=focused?.id||select.value||((projectFilter!=="all"&&projectById(projectFilter))?projectFilter:projects[0]?.id||"");
       select.innerHTML=focused?`<option value="${escapeHtml(focused.id)}">${escapeHtml(focused.name)}</option>`:projectSelectOptions(selected);if(projectById(selected))select.value=selected;
@@ -2508,7 +2548,7 @@
       document.querySelectorAll(".material-version-input").forEach(input=>input.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();addVersion(input.closest(".material-version-editor"))}}));
       document.querySelectorAll(".remove-material-version").forEach(button=>button.addEventListener("click",()=>{const material=materials.find(item=>item.id===button.closest(".material-manager-item").dataset.materialId);if(!material)return;material.versions=materialVersionNames(material).filter(version=>version!==button.dataset.version);material.updatedAt=new Date().toISOString();saveMaterials();render();showDetail(parse(TODAY))}));
       document.querySelectorAll(".material-followup-clear").forEach(button=>button.addEventListener("click",()=>{const material=materials.find(item=>item.id===button.closest(".material-manager-item").dataset.materialId);if(!material)return;material.followUpType="none";material.followUpDate="";material.followUpNote="";material.updatedAt=new Date().toISOString();saveMaterials();render();showDetail(parse(TODAY))}));
-      document.querySelectorAll(".material-workflow-toggle-input").forEach(input=>input.addEventListener("change",()=>{const material=materials.find(item=>item.id===input.closest(".material-manager-item").dataset.materialId);if(!material)return;material.dynamicFollowUp=input.checked;material.workflowAutoDisabled=!input.checked;if(input.checked&&(!Object.prototype.hasOwnProperty.call(materialWorkflowStageNames,material.workflowStage)||material.workflowStage==="delivered")){material.workflowStage="idle";material.workflowRound=0;if(material.statusOverride==="completed")material.statusOverride=""}appendMaterialWorkflowHistory(material,input.checked?"toggle_on":"toggle_off",input.checked?"开启动态跟进":"关闭动态跟进");saveMaterials();render();showDetail(parse(TODAY))}));
+      document.querySelectorAll(".material-workflow-toggle-input").forEach(input=>input.addEventListener("change",()=>{const material=materials.find(item=>item.id===input.closest(".material-manager-item").dataset.materialId);if(!material)return;material.dynamicFollowUp=input.checked;material.workflowAutoDisabled=!input.checked;if(input.checked){const snapshot=reconcileMaterialWorkflow(material);if((!Object.prototype.hasOwnProperty.call(materialWorkflowStageNames,material.workflowStage)||material.workflowStage==="delivered")&&snapshot.packagingTasks.some(task=>task.actualEnd)){material.workflowStage="delivered"}else if((!Object.prototype.hasOwnProperty.call(materialWorkflowStageNames,material.workflowStage)||material.workflowStage==="delivered")&&snapshot.revisionTasks.length){material.workflowStage="revision"}else if(!Object.prototype.hasOwnProperty.call(materialWorkflowStageNames,material.workflowStage)||material.workflowStage==="delivered"){material.workflowStage=snapshot.submissionTasks.length?"waiting_feedback":"idle";if(material.statusOverride==="completed")material.statusOverride=""}}appendMaterialWorkflowHistory(material,input.checked?"toggle_on":"toggle_off",input.checked?"开启动态跟进":"关闭动态跟进");saveMaterials();render();showDetail(parse(TODAY))}));
       document.querySelectorAll(".material-workflow-action").forEach(button=>button.addEventListener("click",()=>{const material=materials.find(item=>item.id===button.closest(".material-manager-item").dataset.materialId);advanceMaterialWorkflow(material,button.dataset.workflowAction)}));
       document.querySelectorAll(".delete-material").forEach(button=>button.addEventListener("click",()=>{const material=materials.find(item=>item.id===button.closest(".material-manager-item").dataset.materialId);if(!material||!confirm(`确认删除子素材“${material.name}”吗？关联节点会自动移除该素材。`))return;tasks.forEach(task=>{const ids=taskMaterialIds(task).filter(id=>id!==material.id);task.materialIds=ids;task.materialId=ids[0]||""});materials=materials.filter(item=>item.id!==material.id);saveScheduleTasks();saveMaterials();render();showDetail(parse(TODAY))}));
     }
@@ -2614,7 +2654,7 @@
       document.querySelectorAll(".delete-schedule-task").forEach(button=>button.addEventListener("click",()=>{
         const row=button.closest(".schedule-row"),task=tasks.find(item=>item.id===row.dataset.taskId);if(!task)return;
         if(!confirm(`确认删除“${task.name}”吗？`))return;
-        tasks=tasks.filter(item=>item.id!==task.id);saveScheduleTasks();renderScheduleEditors();render();
+        tasks=tasks.filter(item=>item.id!==task.id);saveScheduleTasks();materials.forEach(material=>{if(material.dynamicFollowUp)reconcileMaterialWorkflow(material)});syncMaterialStatuses();saveMaterials();renderScheduleEditors();render();
       }));
       document.querySelectorAll(".duplicate-schedule-task").forEach(button=>button.addEventListener("click",()=>{
         const row=button.closest(".schedule-row"),source=tasks.find(item=>item.id===row.dataset.taskId);if(!source)return;

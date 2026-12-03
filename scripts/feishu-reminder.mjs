@@ -28,7 +28,7 @@ function taskMaterials(task, materials) {
   const ids = Array.isArray(task.materialIds) ? task.materialIds : task.materialId ? [task.materialId] : [];
   if (!ids.length) return "项目通用节点";
   const names = materials.filter((item) => ids.includes(item.id)).map((item) => item.name);
-  return names.length > 4 ? `${names.slice(0, 4).join("、")} 等 ${names.length} 条` : names.join("、") || "未匹配素材";
+  return names.join("、") || "未匹配素材";
 }
 
 const today = shanghaiDate();
@@ -58,26 +58,29 @@ const overdueTasks = tasks
 const followUps = materials.filter((material) => material.followUpType && material.followUpType !== "none" && material.followUpDate === today);
 
 const lines = [`📌 项目排期提醒｜${today}`, `━━━━━━━━━━━━`];
-const addTaskLines = (title, list, limit = 5) => {
+const addTaskLines = (title, list) => {
   if (!list.length) return;
   const icon = title.includes("逾期") ? "🚨" : "📅";
   lines.push(``, `${icon} ${title}｜共 ${list.length} 项`);
-  for (const [index, task] of list.slice(0, limit).entries()) {
+  for (const [index, task] of list.entries()) {
     const project = projects.get(task.project);
     const suffix = task.end < today ? ` · 逾期 ${dateDiff(task.end, today)} 天` : "";
-    lines.push(`${index + 1}. ${project?.name || task.project}｜${taskMaterials(task, materials)}｜${task.name}${suffix}`);
+    const materialNames = taskMaterials(task, materials);
+    lines.push(`${index + 1}. ${project?.name || task.project}`);
+    lines.push(`   ${index + 1}.1 素材：${materialNames}`);
+    lines.push(`   ${index + 1}.2 节点：${task.name}${suffix}`);
   }
-  if (list.length > limit) lines.push(`↳ 其余 ${list.length - limit} 项请打开工作台查看`);
 };
 addTaskLines("今日节点", todayTasks);
 addTaskLines("重点逾期节点", overdueTasks);
 if (followUps.length) {
   lines.push("", `🔔 今日待跟进｜共 ${followUps.length} 项`);
-  for (const [index, material] of followUps.slice(0, 5).entries()) {
+  for (const [index, material] of followUps.entries()) {
     const project = projects.get(material.project);
-    lines.push(`${index + 1}. ${project?.name || material.project}｜${material.name}｜${material.followUpNote || "请及时跟进"}`);
+    lines.push(`${index + 1}. ${project?.name || material.project}`);
+    lines.push(`   ${index + 1}.1 素材：${material.name}`);
+    lines.push(`   ${index + 1}.2 跟进：${material.followUpNote || "请及时跟进"}`);
   }
-  if (followUps.length > 5) lines.push(`↳ 其余 ${followUps.length - 5} 项请打开工作台查看`);
 }
 if (!todayTasks.length && !overdueTasks.length && !followUps.length) lines.push("", "✅ 今日暂无到期或待跟进事项。");
 
@@ -90,17 +93,36 @@ if (!tokenResponse.ok) throw new Error(`Feishu token request failed: ${tokenResp
 const token = await tokenResponse.json();
 if (token.code !== 0 || !token.tenant_access_token) throw new Error(`Feishu token error: ${JSON.stringify(token)}`);
 
-const messageResponse = await fetch("https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=open_id", {
-  method: "POST",
-  headers: { ...jsonHeaders, Authorization: `Bearer ${token.tenant_access_token}` },
-  body: JSON.stringify({
-    receive_id: process.env.FEISHU_OPEN_ID,
-    msg_type: "text",
-    content: JSON.stringify({ text: lines.join("\n") }),
-  }),
-});
-const messageBody = await messageResponse.text();
-if (!messageResponse.ok) throw new Error(`Feishu message request failed: ${messageResponse.status} ${messageBody}`);
-const message = JSON.parse(messageBody);
-if (message.code !== 0) throw new Error(`Feishu message error: ${JSON.stringify(message)}`);
-console.log(`Sent Feishu reminder for ${today}: ${todayTasks.length} due, ${overdueTasks.length} overdue, ${followUps.length} follow-ups.`);
+const sendText = async (text) => {
+  const messageResponse = await fetch("https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=open_id", {
+    method: "POST",
+    headers: { ...jsonHeaders, Authorization: `Bearer ${token.tenant_access_token}` },
+    body: JSON.stringify({
+      receive_id: process.env.FEISHU_OPEN_ID,
+      msg_type: "text",
+      content: JSON.stringify({ text }),
+    }),
+  });
+  const messageBody = await messageResponse.text();
+  if (!messageResponse.ok) throw new Error(`Feishu message request failed: ${messageResponse.status} ${messageBody}`);
+  const message = JSON.parse(messageBody);
+  if (message.code !== 0) throw new Error(`Feishu message error: ${JSON.stringify(message)}`);
+};
+
+// Feishu 单条文本有长度上限；按完整条目拆分，既不截断，也不把一个条目拆开。
+const chunks = [];
+let chunk = "";
+for (const line of lines) {
+  const next = chunk ? `${chunk}\n${line}` : line;
+  if (next.length > 7000 && chunk) {
+    chunks.push(chunk);
+    chunk = line;
+  } else {
+    chunk = next;
+  }
+}
+if (chunk) chunks.push(chunk);
+for (const [index, text] of chunks.entries()) {
+  await sendText(chunks.length > 1 ? `${text}\n\n（第 ${index + 1}/${chunks.length} 条）` : text);
+}
+console.log(`Sent Feishu reminder for ${today}: ${todayTasks.length} due, ${overdueTasks.length} overdue, ${followUps.length} follow-ups in ${chunks.length} message(s).`);
