@@ -2515,7 +2515,7 @@
       if(stage==="delivered"&&snapshot.packagingTasks.length)return"completed";
       return"";
     }
-    const effectiveMaterialStatus=material=>materialStatusOverride(material)||dynamicMaterialStatus(material)||automaticMaterialStatus(material);
+    const effectiveMaterialStatus=material=>{const dynamic=dynamicMaterialStatus(material);return material?.dynamicFollowUp&&dynamic?dynamic:materialStatusOverride(material)||dynamic||automaticMaterialStatus(material)};
     const syncMaterialStatuses=()=>materials.forEach(material=>{material.status=effectiveMaterialStatus(material)});
     function materialStatusSelectOptions(material){
       const automatic=automaticMaterialStatus(material),override=materialStatusOverride(material);
