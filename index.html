@@ -2555,6 +2555,7 @@
       if(!material?.dynamicFollowUp)return"";
       if(material.workflowManualStatus&&Object.prototype.hasOwnProperty.call(materialStatusNames,material.workflowManualStatus))return material.workflowManualStatus;
       const snapshot=reconcileMaterialWorkflow(material),stage=material.workflowStage;
+      if(stage==="approved")return"completed";
       if(stage==="waiting_feedback"&&snapshot.submissionTasks.length)return"pending_feedback";
       if(stage==="revision"&&snapshot.revisionTasks.length)return"revision";
       if(stage==="delivered"&&snapshot.packagingTasks.length)return"completed";
