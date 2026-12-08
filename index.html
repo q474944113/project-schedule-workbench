@@ -1876,6 +1876,40 @@
       const legacyStatus=["not_started","in_progress","waiting","completed"].includes(task.status)?task.status:"in_progress",statusOverride=["not_started","in_progress","waiting","completed"].includes(task.statusOverride)?task.statusOverride:legacyStatus==="waiting"?"waiting":"";
       return{...base,actualEnd,id:task.id||`${prefix}-${index+1}`,materialIds,materialId:materialIds[0]||"",submit:isRevision?false:Boolean(task.submit||task.note==="提交"||task.note==="确认"||task.type==="milestone"),type:isRevision?"revision":task.type==="milestone"?"production":task.type,status:actualEnd?"completed":legacyStatus,statusOverride,updatedAt:task.updatedAt||""};
     }
+    function scheduleTaskRound(task){
+      const text=`${task?.name||""} ${task?.note||""}`;
+      const match=text.match(/第\s*(\d+)\s*轮(?:修改|反馈)?/i);
+      return match?String(Math.max(1,Number(match[1]))):"";
+    }
+    function mergeScheduleTaskList(list){
+      const result=[],groups=new Map(),aliases={};
+      (Array.isArray(list)?list:[]).forEach(source=>{
+        const task={...source,materialIds:[...(Array.isArray(source.materialIds)?source.materialIds:(source.materialId?[source.materialId]:[]))]};
+        const round=scheduleTaskRound(task),kind=task.submit?"milestone":task.type;
+        // 只有明确带“第 X 轮”的节点才自动合并，避免不同制作/提交节点误合并。
+        const key=round?[task.project||"",task.start||"",task.end||"",kind||"",round].join("|"):"";
+        if(!key){result.push(task);return}
+        const existingIndex=groups.get(key);
+        if(existingIndex===undefined){groups.set(key,result.length);result.push(task);return}
+        const existing=result[existingIndex];
+        aliases[task.id]=existing.id;
+        existing.materialIds=[...new Set([...existing.materialIds,...task.materialIds])];
+        existing.materialId=existing.materialIds[0]||"";
+        // 完成日期只有在所有同轮节点一致时才保留；有一个未完成就不能误判整组完成。
+        if(existing.actualEnd!==task.actualEnd)existing.actualEnd="";
+        if(existing.statusOverride!==task.statusOverride)existing.statusOverride="";
+        existing.status=existing.actualEnd?"completed":existing.statusOverride||existing.status||task.status||"in_progress";
+        existing.updatedAt=[existing.updatedAt,task.updatedAt].filter(Boolean).sort().pop()||existing.updatedAt||"";
+      });
+      return{tasks:result,aliases,changed:Object.keys(aliases).length>0};
+    }
+    function remapMaterialTaskIds(list,aliases){
+      if(!aliases||!Object.keys(aliases).length)return list;
+      return(Array.isArray(list)?list:[]).map(material=>{
+        const remap=ids=>[...new Set((Array.isArray(ids)?ids:[]).map(id=>aliases[id]||id))];
+        return{...material,completedTaskIds:remap(material.completedTaskIds),incompleteTaskIds:remap(material.incompleteTaskIds)};
+      });
+    }
     function classifySpecialTask(task){const label=`${task.name||""} ${task.note||""}`;if(task.type==="supervision"||/监修/.test(label))return{...task,type:"supervision",submit:false};if(task.type==="acceptance"||/验收/.test(label))return{...task,type:"acceptance",submit:false};if(task.type==="packaging"||/打包/.test(label))return{...task,type:"packaging",submit:false};return task}
     function cloneDefaultTasks(){return defaultTasks.map((task,index)=>classifySpecialTask(normalizeTask(task,index,"schedule")))}
     function mergeDirection5Tasks(taskList){
@@ -1938,6 +1972,8 @@
       catch(_){return normalizeProjects(null,taskList)}
     }
     let tasks=migrateLocalDirection5(loadScheduleTasks()).map(classifySpecialTask);
+    let initialTaskMerge=mergeScheduleTaskList(tasks);
+    tasks=initialTaskMerge.tasks;
     let demandPools=loadDemandPools();
     let projects=loadProjects(tasks);
     projects.forEach(project=>{if(project.demandPoolId&&!demandPools.some(pool=>pool.id===project.demandPoolId))project.demandPoolId=""});
@@ -1999,7 +2035,10 @@
       });
       return materialList;
     }
-    let materials=ensureTaskLinkedMaterials(loadMaterials(projects,tasks),projects,tasks);
+    let materials=loadMaterials(projects,initialTaskMerge.changed?migrateLocalDirection5(loadScheduleTasks()).map(classifySpecialTask):tasks);
+    materials=normalizeMaterials(remapMaterialTaskIds(materials,initialTaskMerge.aliases),projects,tasks,false);
+    materials=ensureTaskLinkedMaterials(materials,projects,tasks);
+    if(initialTaskMerge.changed){try{localStorage.setItem(SCHEDULE_STORAGE_KEY,JSON.stringify(tasks));localStorage.setItem(MATERIALS_STORAGE_KEY,JSON.stringify(materials))}catch(_){} }
     let projectIndex=new Map(),materialIndex=new Map(),tasksByProject=new Map(),materialsByProject=new Map();
     function rebuildDataIndexes(){
       projectIndex=new Map(projects.map(project=>[project.id,project]));
@@ -2219,11 +2258,14 @@
     function applyCloudPayload(payload,version){
       if(!payload||!Array.isArray(payload.tasks)||!Array.isArray(payload.weeklyProjects)||!Array.isArray(payload.reportHistory))return false;
       cloudApplying=true;
-      tasks=payload.tasks.map((task,index)=>classifySpecialTask(normalizeTask(task,index,"cloud")));
+      const cloudTasks=payload.tasks.map((task,index)=>classifySpecialTask(normalizeTask(task,index,"cloud")));
+      const cloudTaskMerge=mergeScheduleTaskList(cloudTasks);
+      tasks=cloudTaskMerge.tasks;
       demandPools=normalizeDemandPools(payload.demandPools);
       projects=normalizeProjects(payload.projects,payload.tasks);
       projects.forEach(project=>{if(project.demandPoolId&&!demandPools.some(pool=>pool.id===project.demandPoolId))project.demandPoolId=""});
-      materials=ensureTaskLinkedMaterials(normalizeMaterials(payload.materials,projects,tasks,!Array.isArray(payload.materials)),projects,tasks);
+      materials=normalizeMaterials(remapMaterialTaskIds(normalizeMaterials(payload.materials,projects,cloudTasks,!Array.isArray(payload.materials)),cloudTaskMerge.aliases),projects,tasks,!Array.isArray(payload.materials));
+      materials=ensureTaskLinkedMaterials(materials,projects,tasks);
       sanitizeMaterialProgress();
       weeklyProjects=normalizeWeeklyProjects(payload.weeklyProjects,projects);
       reportHistory=payload.reportHistory.map(item=>({...item,projects:(item.projects||[]).map(project=>({...project}))}));
@@ -2417,6 +2459,8 @@
       return{start:list.reduce((min,t)=>t.start<min?t.start:min,list[0].start),end:list.reduce((max,t)=>t.end>max?t.end:max,list[0].end)};
     }
     function saveScheduleTasks(){
+      const merged=mergeScheduleTaskList(tasks);
+      if(merged.changed){tasks=merged.tasks;materials=remapMaterialTaskIds(materials,merged.aliases)}
       materials=normalizeMaterials(materials,projects,tasks,false);
       sanitizeMaterialProgress();
       try { localStorage.setItem(SCHEDULE_STORAGE_KEY,JSON.stringify(tasks));localStorage.setItem(MATERIALS_STORAGE_KEY,JSON.stringify(materials)) } catch (_) {}
