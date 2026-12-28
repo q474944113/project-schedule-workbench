@@ -58,6 +58,12 @@
     .cloud-status.failed { color: #b42318; }
     .cloud-status.failed::before { background: #d64545; box-shadow: 0 0 0 3px rgba(214, 69, 69, .16); }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .filter-controls { display: none; flex-wrap: wrap; gap: 8px; }
+    .controls.filters-open .filter-controls { display: flex; flex-basis: 100%; }
+    .filter-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 42px; padding: 7px 9px; border-radius: 12px; font-weight: 800; }
+    .controls.filters-open .filter-toggle { background:#19b9aa; border-color:#118d83; color:#fff; }
+    .filter-toggle svg { width: 15px; height: 15px; }
+    .filter-toggle span { font-size: 11px; }
     /* Keep the search control recognizable when the top toolbar becomes crowded. */
     .search-input { width: 190px; min-width: 190px; flex: 0 1 190px; padding: 8px 10px; color: var(--text); }
     .search-input::placeholder { color: #9a8d78; opacity: 1; }
@@ -1069,7 +1075,7 @@
       .cloud-status { margin-top:4px; padding:3px 8px; font-size:11px; }
       .controls { width:100%; flex-wrap:wrap; align-items:center; gap:6px; padding:1px 1px 7px; overflow:visible; }
       .controls > * { flex:0 1 auto; }
-      .controls .tabs { display:flex; width:100%; flex-wrap:wrap; gap:3px; padding:4px; overflow:visible; }
+      .controls .tabs { display:flex; width:auto; flex:1 1 auto; min-width:0; flex-wrap:wrap; gap:3px; padding:4px; overflow:visible; }
       .tabs button { padding:7px 10px; font-size:12px; white-space:nowrap; }
       .search-input { width:162px; min-width:162px; flex-basis:162px; padding:7px 9px; font-size:12px; }
       .controls select, .controls .island-select-wrap { width:auto; min-width:112px; max-width:none; font-size:12px; }
@@ -1117,7 +1123,7 @@
       .app { padding:10px; }
       .hero { padding:12px; }
       .controls { flex-direction:column; align-items:stretch; overflow:visible; }
-      .controls .tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); width:100%; }
+      .controls .tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); width:100%; flex:1 1 100%; }
       .search-input { width:100%; min-width:0; flex:1 1 auto; }
       .utility-sidebar { flex-wrap:wrap; overflow:visible; }
       .utility-brand { width:100%; border-right:0; border-bottom:1px solid rgba(159,146,125,.28); }
@@ -1128,6 +1134,23 @@
       .material-mini-grid { display:grid; grid-template-columns:1fr; }
       .material-mini-card { width:100%; }
       .overview-section-head .archive-help { font-size:10px; }
+    }
+    /* Portrait summary cards: use the available width without changing the
+       original top toolbar layout. */
+    @media (max-width:760px) and (orientation:portrait) {
+      .hero { display:grid; grid-template-columns:minmax(170px, .8fr) minmax(0, 1.2fr); align-items:center; gap:12px; }
+      .hero > div:first-child { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; min-width:0; }
+      .hero h1 { margin:0; font-size:22px; white-space:nowrap; }
+      .hero .sub { display:none; }
+      .hero .cloud-status { margin-top:0; }
+      .hero .access-role-badge { width:max-content; margin-top:0; }
+      .hero > .controls { grid-column:1 / -1; }
+      .hero > .controls .tabs { width:auto; flex:1 1 auto; min-width:0; }
+      .filter-controls { width:100%; }
+      .summary { grid-template-columns:repeat(6,minmax(0,1fr)); grid-auto-rows:min-content; align-items:start; gap:10px; }
+      .summary > .card { min-width:0; height:auto; }
+      .summary > .card:nth-child(-n+3) { grid-column:span 2; }
+      .summary > .card:nth-child(n+4) { grid-column:span 3; }
     }
     /* Final schedule color layer: keep node colors visible after the global Animal Island control theme. */
     #scheduleEditorList .schedule-row {
@@ -1188,6 +1211,8 @@
           <button type="button" data-view="manage">项目管理</button>
           <button type="button" data-view="weekly">周报</button>
         </div>
+        <button type="button" id="toggleFilterControls" class="filter-toggle" aria-expanded="false" aria-controls="filterControls" title="展开筛选条件"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>筛选</span></button>
+        <div id="filterControls" class="filter-controls">
         <input id="globalSearch" class="search-input" type="search" placeholder="搜索项目、节点、负责人或语言" aria-label="搜索项目、节点、负责人、对接人或语言">
         <label id="showArchivedWrap" class="filter-check"><input id="showArchived" type="checkbox"> 显示归档</label>
         <select id="projectFilter" aria-label="项目筛选">
@@ -1215,6 +1240,7 @@
           <option value="packaging">打包节点</option>
           <option value="revision">修改任务</option>
         </select>
+        </div>
       </div>
     </header>
 
@@ -3382,6 +3408,7 @@
     document.querySelector(".utility-nav-item")?.addEventListener("pointerup",event=>event.currentTarget.blur());
     el("exitProjectWorkspace").addEventListener("click",exitProjectWorkspace);
     el("openProjectEditor").addEventListener("click",()=>activateView("manage"));
+    el("toggleFilterControls").addEventListener("click",()=>{const controls=document.querySelector(".controls"),toggle=el("toggleFilterControls"),open=controls.classList.toggle("filters-open");toggle.setAttribute("aria-expanded",String(open));toggle.title=open?"收起筛选条件":"展开筛选条件"});
     el("projectFilter").addEventListener("change",e=>{projectFilter=e.target.value;render();showDetail(parse(TODAY))});
     el("projectStatusFilter").addEventListener("change",e=>{projectStatusFilter=e.target.value;render();showDetail(parse(TODAY))});
     el("projectPriorityFilter").addEventListener("change",e=>{projectPriorityFilter=e.target.value;render();showDetail(parse(TODAY))});
